@@ -51,7 +51,7 @@ class GameViewModel(private val getGameUseCases: GetGameUseCases) : ViewModel() 
         isLoading = true
 
         getGameUseCases(currentPage).onStart {
-            _uiState.update { it.copy(isLoading = true) }
+            _uiState.update { it.copy(isLoading = true, error = "") }
         }.onEach { result ->
             result.onSuccess { games ->
                 _uiState.update {

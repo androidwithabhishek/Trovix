@@ -34,14 +34,6 @@ fun initKoin(koinApplication: ((KoinApplication) -> Unit)? = null) {
             getFavoriteDataModule(),
             getFavoriteDomainModule(),
             getFavoriteUiModule()
-
-
-
-
-
-
-
-
         )
     }
 }

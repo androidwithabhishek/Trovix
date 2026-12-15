@@ -1,6 +1,6 @@
 package abhishek.gupta.game.ui.gameDetails
 
-
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,7 +92,10 @@ fun GameDetailsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize()
-            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
+            .padding(
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            ),
         topBar = {
             TopAppBar(
                 title = { uiState.value.data?.let { Text(it.name) } },
@@ -140,7 +143,6 @@ fun GameDetailsScreen(
 
         GameDetailsScreenContent(
             modifier = modifier.fillMaxSize().padding(innerpading), uiState = uiState.value,
-
             )
     }
 

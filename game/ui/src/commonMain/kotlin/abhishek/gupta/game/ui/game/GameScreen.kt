@@ -1,80 +1,92 @@
 package abhishek.gupta.game.ui.game
 
-import androidx.compose.animation.core.animateDpAsState
+import abhishek.gupta.common.domain.model.Game
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.Card
+import androidx.compose.material.Button
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
-import androidx.compose.material.TopAppBar
+import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-
 import org.koin.compose.viewmodel.koinViewModel
 
+private val HeroHeight = 440.dp
+private val TopBarHeight = 64.dp
+private val CardShape = RoundedCornerShape(20.dp)
 
+// ---------------------------------------------------------------------------
+// Entry point (same signature as before -> no change needed in GameNavGraph)
+// ---------------------------------------------------------------------------
 @Composable
 fun GameScreen(
     modifier: Modifier = Modifier,
     onFavoriteClick: () -> Unit,
-    onSearchClick:()->Unit,
-    onGameClick:(Int)-> Unit
-
+    onSearchClick: () -> Unit,
+    onGameClick: (Int) -> Unit
 ) {
-
     val viewModel = koinViewModel<GameViewModel>()
-
-
-    val uiState = viewModel.uiState.collectAsStateWithLifecycle()
-
-
-
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     GameScreenContent(
-        modifier = modifier.fillMaxSize().padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()), uiState = uiState.value,
+        modifier = modifier.fillMaxSize(),
+        uiState = uiState,
         onFavoriteClick = onFavoriteClick,
         onSearchClick = onSearchClick,
         onClick = onGameClick,
-        viewModel = viewModel
+        onLoadMore = viewModel::getGames,
+        onRetry = viewModel::getGames
     )
-
 }
 
 @Composable
@@ -84,125 +96,360 @@ fun GameScreenContent(
     onFavoriteClick: () -> Unit,
     onSearchClick: () -> Unit,
     onClick: (Int) -> Unit,
-    viewModel: GameViewModel
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit
 ) {
     val listState = rememberLazyListState()
-    val shouldLoadMore by remember {
+
+    // 0f = top of list (hero visible), 1f = scrolled -> top bar becomes solid.
+    val fadePx = with(LocalDensity.current) { 260.dp.toPx() }
+    val topBarProgress by remember(fadePx) {
         derivedStateOf {
-            val lastVisibleItem = listState.layoutInfo.visibleItemsInfo.lastOrNull()
-            val totalItems = listState.layoutInfo.totalItemsCount
-            lastVisibleItem != null && lastVisibleItem.index >= totalItems - 5
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / fadePx).coerceIn(0f, 1f)
         }
     }
-    val scrollOffset = remember { derivedStateOf { listState.firstVisibleItemScrollOffset } }
-    val offsetY by animateDpAsState(targetValue = (-scrollOffset.value / 3).dp.coerceAtLeast((-56).dp))
-    val AppBarHeight = 56.dp // Standard TopAppBar height
 
-    if (shouldLoadMore && !uiState.isLoading && uiState.error.isBlank()) {
-        LaunchedEffect(Unit) {
-            // trigger next page load
-
-            viewModel.getGames()
+    // Infinite scroll: ask for the next page when the last 3 items are on screen.
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            last >= info.totalItemsCount - 3
         }
     }
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colors.background)) {
+    val canLoadMore = uiState.data != null && !uiState.isLoading && uiState.error.isBlank()
+    LaunchedEffect(nearEnd, canLoadMore) {
+        if (nearEnd && canLoadMore) onLoadMore()
+    }
 
-        LazyColumn(
+    val featured = uiState.data?.firstOrNull()
+    val rows = remember(uiState.data) { uiState.data.orEmpty().drop(1).chunked(2) }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-            state = listState,
-            contentPadding = PaddingValues(top = AppBarHeight),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            if (uiState.isLoading) {
+    Box(modifier.background(MaterialTheme.colors.background)) {
+        when {
+            featured == null && uiState.error.isNotBlank() ->
+                CenteredMessage(message = uiState.error, onRetry = onRetry)
+
+            featured == null -> LoadingSkeleton()
+
+            else -> LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                // No top padding: the hero draws behind the status bar (edge-to-edge).
+                // Bottom padding keeps the last row clear of the navigation bar.
+                contentPadding = PaddingValues(bottom = navBarBottom + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 item {
-                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                    FeaturedHero(game = featured, onClick = { onClick(featured.id) })
+                }
+
+                item {
+                    Text(
+                        text = "Popular games",
+                        style = MaterialTheme.typography.h5.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colors.onBackground,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                    )
+                }
+
+                items(rows) { row ->
+                    GameRow(row = row, onClick = onClick)
+                }
+
+                if (uiState.isLoading) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) { CircularProgressIndicator() }
                     }
                 }
-            }
 
-            if (uiState.error.isNotBlank()) {
-                item {
-                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(uiState.error)
-                    }
-                }
-            }
-
-            uiState.data?.let { data ->
-
-
-                items(data) {
-                    Card(
-                        modifier = Modifier
-                            .padding(12.dp)
-                            .fillMaxWidth()
-                            .height(350.dp)
-                            .clickable { onClick(it.id) },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Box(Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                model = it.imageUrl,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
+                if (uiState.error.isNotBlank()) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Couldn't load more games",
+                                style = MaterialTheme.typography.body2,
+                                color = MaterialTheme.colors.onBackground.copy(alpha = 0.7f),
+                                modifier = Modifier.weight(1f)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .padding(12.dp)
-                                    .background(Color.LightGray, RoundedCornerShape(12.dp))
-                                    .fillMaxWidth()
-                                    .align(Alignment.BottomCenter)
-                            ) {
-                                Text(
-                                    it.name,
-                                    style = MaterialTheme.typography.body1,
-                                    modifier = Modifier.padding(8.dp),
-                                    color = MaterialTheme.colors.background,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            TextButton(onClick = onRetry) { Text("Retry") }
                         }
                     }
                 }
             }
-
-            if (uiState.isLoading) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-            }
         }
 
-
-
-
-        TopAppBar(
-            title = { Text("ABHISHEK GUPTA APP") },
-            actions = {
-                IconButton(onClick = onSearchClick) {
-                    Icon(Icons.Default.Search, contentDescription = null)
-                }
-                IconButton(onClick = onFavoriteClick) {
-                    Icon(Icons.Default.Favorite, contentDescription = null)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(y = offsetY)
-                .background(MaterialTheme.colors.surface)
+        // Always on top of the list. Reads scroll progress only while drawing.
+        GameTopBar(
+            progress = { topBarProgress },
+            onSearchClick = onSearchClick,
+            onFavoriteClick = onFavoriteClick
         )
     }
 }
 
+// ---------------------------------------------------------------------------
+// Top bar: transparent over the hero, turns solid after you scroll.
+// Uses the theme background colour so the system bar icons (dark in light mode,
+// light in dark mode) always stay readable.
+// ---------------------------------------------------------------------------
+@Composable
+private fun GameTopBar(
+    progress: () -> Float,
+    onSearchClick: () -> Unit,
+    onFavoriteClick: () -> Unit
+) {
+    val page = MaterialTheme.colors.background
+    val line = MaterialTheme.colors.onBackground
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val p = progress()
+                fun a(base: Float) = base + (1f - base) * p
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to page.copy(alpha = a(0.96f)),
+                        0.55f to page.copy(alpha = a(0.78f)),
+                        1f to page.copy(alpha = a(0f))
+                    )
+                )
+                drawLine(
+                    color = line.copy(alpha = 0.10f * p),
+                    start = Offset(0f, size.height),
+                    end = Offset(size.width, size.height),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+            .padding(top = statusBarTop)
+            .height(TopBarHeight)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Discover",
+                style = MaterialTheme.typography.h5.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colors.onBackground
+            )
+            Text(
+                text = "Trending games",
+                style = MaterialTheme.typography.caption,
+                color = MaterialTheme.colors.onBackground.copy(alpha = 0.6f)
+            )
+        }
+        RoundIconButton(Icons.Default.Search, "Search", onSearchClick)
+        Spacer(Modifier.size(10.dp))
+        RoundIconButton(Icons.Default.Favorite, "Favorites", onFavoriteClick)
+    }
+}
 
+@Composable
+private fun RoundIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colors.onBackground.copy(alpha = 0.10f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = MaterialTheme.colors.onBackground
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Featured hero (first game). Fades into the page colour -> works in both modes.
+// ---------------------------------------------------------------------------
+@Composable
+private fun FeaturedHero(game: Game, onClick: () -> Unit) {
+    val page = MaterialTheme.colors.background
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(HeroHeight)
+            .background(MaterialTheme.colors.onBackground.copy(alpha = 0.08f))
+            .clickable(onClick = onClick)
+    ) {
+        AsyncImage(
+            model = game.imageUrl,
+            contentDescription = game.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Bottom fade into the page colour (use page.copy(alpha = 0f), not Color.Transparent,
+        // otherwise the gradient looks grey in light mode).
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.35f to page.copy(alpha = 0f),
+                        0.75f to page.copy(alpha = 0.85f),
+                        1f to page
+                    )
+                )
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+        ) {
+            Text(
+                text = "FEATURED",
+                style = MaterialTheme.typography.overline.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colors.onPrimary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colors.primary)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = game.name,
+                style = MaterialTheme.typography.h4.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colors.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(14.dp))
+            Button(onClick = onClick, shape = RoundedCornerShape(50)) {
+                Text("View details")
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Grid rows (2 cards per row)
+// ---------------------------------------------------------------------------
+@Composable
+private fun GameRow(row: List<Game>, onClick: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        row.forEach { game ->
+            GameCard(
+                game = game,
+                modifier = Modifier.weight(1f),
+                onClick = { onClick(game.id) }
+            )
+        }
+        if (row.size == 1) Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun GameCard(game: Game, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .aspectRatio(0.75f)
+            .clip(CardShape)
+            .background(MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
+            .clickable(onClick = onClick)
+    ) {
+        AsyncImage(
+            model = game.imageUrl,
+            contentDescription = game.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // Image is always darkened at the bottom, so white text is readable in light + dark mode.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(110.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0f), Color.Black.copy(alpha = 0.80f))
+                    )
+                )
+        )
+        Text(
+            text = game.name,
+            style = MaterialTheme.typography.subtitle1,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Loading + error states
+// ---------------------------------------------------------------------------
+@Composable
+private fun LoadingSkeleton() {
+    val pulse by rememberInfiniteTransition().animateFloat(
+        initialValue = 0.06f,
+        targetValue = 0.14f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse)
+    )
+    val block = MaterialTheme.colors.onBackground.copy(alpha = pulse)
+
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(HeroHeight).background(block))
+        Spacer(Modifier.height(24.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            repeat(2) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .aspectRatio(0.75f)
+                        .clip(CardShape)
+                        .background(block)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CenteredMessage(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Something went wrong",
+            style = MaterialTheme.typography.h6.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colors.onBackground
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.body2,
+            color = MaterialTheme.colors.onBackground.copy(alpha = 0.7f),
+            textAlign = TextAlign.Center,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onRetry, shape = RoundedCornerShape(50)) { Text("Try again") }
+    }
+}
