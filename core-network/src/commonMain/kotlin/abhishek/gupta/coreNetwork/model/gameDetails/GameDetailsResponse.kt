@@ -20,6 +20,7 @@ data class GameDetailsResponse(
     val game_series_count: Int,
     val genres: List<GenreDTO>,
     val id: Int,
+    val metacritic: Int? = null,
     val movies_count: Int,
     val name: String,
     val name_original: String,

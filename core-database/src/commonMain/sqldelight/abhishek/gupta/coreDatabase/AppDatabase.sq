@@ -9,7 +9,8 @@ INSERT OR REPLACE INTO game(id,image,name) VALUES(?,?,?);
 getAllGames:
 SELECT * FROM game;
 
+countById:
+SELECT COUNT(*) FROM game WHERE id = ?;
+
 delete:
 DELETE FROM game WHERE id=?;
-
-

@@ -12,10 +12,10 @@ fun getFavoriteUiModule(): Module {
         viewModel {
             FavoriteViewModel(
                 getAllLocalCachedGameUseCase = get(),
-                deleteUseCase = get()
+                deleteUseCase = get(),
+                upsertUseCase = get()
             )
         }
     }
 
 }
-

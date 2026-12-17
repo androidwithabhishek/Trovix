@@ -40,6 +40,25 @@ class GameDetailsViewModel(
             }.launchIn(viewModelScope)
     }
 
+    // Heart button: like if not liked yet, unlike if already liked.
+    fun toggleFavorite() {
+        val data = _uiState.value.data ?: return
+        viewModelScope.launch {
+            if (data.isFavorite) {
+                deleteGameUseCase.invoke(id = data.id)
+            } else {
+                saveGameUseCase.invoke(
+                    id = data.id,
+                    image = data.backgroundImage,
+                    name = data.name
+                )
+            }
+            _uiState.update { state ->
+                state.copy(data = state.data?.copy(isFavorite = !data.isFavorite))
+            }
+        }
+    }
+
     fun save(id: Int,image: String,name: String) = viewModelScope.launch {
         saveGameUseCase.invoke(id=id,image= image,name = name)
     }

@@ -21,10 +21,10 @@ class GameRepositoryImpl(val apiService: ApiService, private val appDatabase: Ap
 
         return  if (result.isSuccess) {
 
-           Result.success(result.getOrThrow().results.toDomainListOfGame())
+            Result.success(result.getOrThrow().results.toDomainListOfGame())
 
         } else {
-           Result.failure(result.exceptionOrNull()!!)
+            Result.failure(result.exceptionOrNull()!!)
         }
     }
     fun resetPaging() {
@@ -35,11 +35,17 @@ class GameRepositoryImpl(val apiService: ApiService, private val appDatabase: Ap
         val result = apiService.getDetail(id)
         return if (result.isSuccess) {
 
-            Result.success(result.getOrThrow().toDomainGameDetails())
+            Result.success(
+                result.getOrThrow().toDomainGameDetails().copy(isFavorite = isFavorite(id))
+            )
         } else {
             Result.failure(result.exceptionOrNull()!!)
         }
     }
+
+    // true if this game is already in the liked (favorites) table
+    private fun isFavorite(id: Int): Boolean =
+        appDatabase.appDatabaseQueries.countById(id.toLong()).executeAsOne() > 0L
 
 
     override suspend fun save(id: Int, image: String, name: String) {
@@ -54,5 +60,3 @@ class GameRepositoryImpl(val apiService: ApiService, private val appDatabase: Ap
         appDatabase.appDatabaseQueries.delete(id = id.toLong())
     }
 }
-
-
