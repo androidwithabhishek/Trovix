@@ -76,6 +76,11 @@ private val TitleAreaMax = 40.dp
 private val BarHeight = 64.dp
 private val CardShape = RoundedCornerShape(20.dp)
 
+// Breathing room between the pinned header (search box) and the first results row.
+// Kept as a single constant so it stays the same whether the header is expanded
+// or fully collapsed -- it never visually tightens or loosens as you scroll.
+private val HeaderToContentGap = 16.dp
+
 // One pill split in two pieces:
 // Back button = left half (round on the LEFT, flat on the right).
 private val BackPillShape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
@@ -141,7 +146,9 @@ fun SearchScreenContent(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = statusTop + BarHeight + TitleAreaMax + 8.dp,
+                // Same fixed gap below the header at every scroll position -- see
+                // HeaderToContentGap above.
+                top = statusTop + BarHeight + TitleAreaMax + HeaderToContentGap,
                 bottom = navBottom + 24.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(14.dp),

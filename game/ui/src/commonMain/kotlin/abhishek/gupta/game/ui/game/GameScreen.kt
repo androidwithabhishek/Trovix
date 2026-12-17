@@ -38,7 +38,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,33 +52,37 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlin.math.round
 import org.koin.compose.viewmodel.koinViewModel
+import kotlin.math.roundToInt
 
-private val HeroHeight = 440.dp
-private val TopBarHeight = 64.dp
+private val HeroHeight = 460.dp
 private val CardShape = RoundedCornerShape(20.dp)
 
-// ---------------------------------------------------------------------------
-// Entry point (same signature as before -> no change needed in GameNavGraph)
-// ---------------------------------------------------------------------------
+
 @Composable
 fun GameScreen(
     modifier: Modifier = Modifier,
     onFavoriteClick: () -> Unit,
     onSearchClick: () -> Unit,
-    onGameClick: (Int) -> Unit
+    onGameClick: (Int) -> Unit,
 ) {
     val viewModel = koinViewModel<GameViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -102,12 +106,12 @@ fun GameScreenContent(
     onSearchClick: () -> Unit,
     onClick: (Int) -> Unit,
     onLoadMore: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
 ) {
     val listState = rememberLazyListState()
 
     // 0f = top of list (hero visible), 1f = scrolled -> top bar becomes solid.
-    val fadePx = with(LocalDensity.current) { 260.dp.toPx() }
+    val fadePx = with(LocalDensity.current) { 220.dp.toPx() }
     val topBarProgress by remember(fadePx) {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
@@ -142,8 +146,9 @@ fun GameScreenContent(
             else -> LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                // No top padding: the hero draws behind the status bar (edge-to-edge).
-                // Bottom padding keeps the last row clear of the navigation bar.
+                // No top padding: the hero draws behind the status bar, edge-to-edge,
+                // with nothing else above it -- that's what keeps the top bar and the
+                // hero visually fused instead of leaving a seam of page background.
                 contentPadding = PaddingValues(bottom = navBarBottom + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -161,11 +166,9 @@ fun GameScreenContent(
                     )
                 }
 
-
                 item {
                     Spacer(modifier = Modifier.height(5.dp))
                 }
-
 
                 items(rows) { row ->
                     GameRow(row = row, onClick = onClick)
@@ -208,89 +211,115 @@ fun GameScreenContent(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Top bar: transparent over the hero, turns solid after you scroll.
-// Uses the theme background colour so the system bar icons (dark in light mode,
-// light in dark mode) always stay readable.
-// ---------------------------------------------------------------------------
 @Composable
 private fun GameTopBar(
     progress: () -> Float,
     onSearchClick: () -> Unit,
-    onFavoriteClick: () -> Unit
+    onFavoriteClick: () -> Unit,
 ) {
     val page = MaterialTheme.colors.background
-    val line = MaterialTheme.colors.onBackground
+    val onPageSolid = MaterialTheme.colors.onBackground
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    val expandedHeight = 70.dp
+    val collapsedHeight = 60.dp
+    val line = MaterialTheme.colors.onBackground
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
-                val p = progress()
-                fun a(base: Float) = base + (1f - base) * p
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to page.copy(alpha = a(0.96f)),
-                        0.55f to page.copy(alpha = a(0.78f)),
-                        1f to page.copy(alpha = a(0f))
+                val p = progress().coerceIn(0f, 1f)
+
+                // Over the hero image the bar itself stays transparent -- the hero's own
+                // top scrim (below) is what keeps the title/icons legible there, so the
+                // two never look like two separate painted surfaces. Only once the hero
+                // has scrolled away does this draw a solid page-colored bar underneath.
+                if (p > 0f) {
+                    drawRect(page.copy(alpha = p))
+                    drawLine(
+                        color = line.copy(alpha = 0.10f * p),
+                        start = Offset(0f, size.height),
+                        end = Offset(size.width, size.height),
+                        strokeWidth = 1.dp.toPx()
                     )
-                )
-                drawLine(
-                    color = line.copy(alpha = 0.10f * p),
-                    start = Offset(0f, size.height),
-                    end = Offset(size.width, size.height),
-                    strokeWidth = 1.dp.toPx()
-                )
+                }
             }
             .padding(top = statusBarTop)
-            .height(TopBarHeight)
+            .layout { measurable, constraints ->
+                val height = lerp(
+                    expandedHeight,
+                    collapsedHeight,
+                    progress().coerceIn(0f, 1f)
+                ).roundToPx()
+
+                val placeable = measurable.measure(
+                    constraints.copy(minHeight = height, maxHeight = height)
+                )
+
+                layout(placeable.width, height) {
+                    placeable.place(0, 0)
+                }
+            }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        val collapse = progress().coerceIn(0f, 1f)
+        // White while floating over the hero image, fading to the normal theme color
+        // once the bar goes solid -- so contrast holds regardless of the photo underneath.
+        val onPage = lerpColor(Color.White, onPageSolid, collapse)
+        val titleShadow = Shadow(
+            color = Color.Black.copy(alpha = 0.35f * (1f - collapse)),
+            offset = Offset(0f, 2f),
+            blurRadius = 6f
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer {
+                    val titleScale = 1f - (0.12f * collapse)
+                    scaleX = titleScale
+                    scaleY = titleScale
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }
+        ) {
             Text(
                 text = "Discover",
-                style = MaterialTheme.typography.h5.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colors.onBackground
+                style = MaterialTheme.typography.h6.copy(
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    shadow = titleShadow
+                ),
+                color = onPage
             )
+
             Text(
                 text = "Trending games",
-                style = MaterialTheme.typography.caption,
-                color = MaterialTheme.colors.onBackground.copy(alpha = 0.9f)
+                style = MaterialTheme.typography.caption.copy(shadow = titleShadow),
+                color = onPage.copy(alpha = 0.9f),
+                modifier = Modifier.graphicsLayer {
+                    alpha = (1f - collapse * 1.5f).coerceIn(0f, 1f)
+                    translationY = (-4.dp.toPx() * collapse)
+                }
             )
         }
-        RoundIconButton(Icons.Default.Search, "Search", onSearchClick)
-        Spacer(Modifier.size(10.dp))
-        RoundIconButton(
-            Icons.Default.Bookmark,
-            "Saved games",
-            onFavoriteClick
-        )
+
+        Row(
+            modifier = Modifier.graphicsLayer {
+                val iconScale = 1f - (0.09f * collapse)
+                scaleX = iconScale
+                scaleY = iconScale
+                transformOrigin = TransformOrigin(1f, 0.5f)
+            }
+        ) {
+            RoundIconButton(Icons.Default.Search, "Search", onSearchClick, tint = onPage, collapse = collapse)
+            Spacer(Modifier.size(10.dp))
+            RoundIconButton(Icons.Default.Bookmark, "Saved games", onFavoriteClick, tint = onPage, collapse = collapse)
+        }
     }
 }
 
-@Composable
-private fun RoundIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colors.onBackground.copy(alpha = 0.10f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = MaterialTheme.colors.onBackground
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Featured hero (first game). Fades into the page colour -> works in both modes.
-// ---------------------------------------------------------------------------
 @Composable
 private fun FeaturedHero(game: Game, onClick: () -> Unit) {
     val page = MaterialTheme.colors.background
@@ -298,6 +327,9 @@ private fun FeaturedHero(game: Game, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            // Starts at y = 0, with nothing above it -- the image runs edge-to-edge
+            // behind the status bar so there's no strip of plain background visible
+            // before the photo, which is what used to break the seamless look.
             .height(HeroHeight)
             .background(MaterialTheme.colors.onBackground.copy(alpha = 0.08f))
             .clickable(onClick = onClick)
@@ -309,15 +341,31 @@ private fun FeaturedHero(game: Game, onClick: () -> Unit) {
             modifier = Modifier.fillMaxSize()
         )
 
-        // Bottom fade into the page colour (use page.copy(alpha = 0f), not Color.Transparent,
-        // otherwise the gradient looks grey in light mode).
+        // Short dark scrim right at the top so the floating top-bar title and icons
+        // stay readable over bright artwork, without needing a bar background of
+        // their own -- this is what fuses the top bar into the hero.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+                .align(Alignment.TopStart)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.38f),
+                        1f to Color.Black.copy(alpha = 0f)
+                    )
+                )
+        )
+
+        // Long fade into the page color at the bottom, so the hero dissolves into
+        // the list below instead of ending on a hard edge.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.35f to page.copy(alpha = 0f),
-                        0.75f to page.copy(alpha = 0.85f),
+                        0.40f to page.copy(alpha = 0f),
+                        0.78f to page.copy(alpha = 0.88f),
                         1f to page
                     )
                 )
@@ -329,8 +377,6 @@ private fun FeaturedHero(game: Game, onClick: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
-
-            Spacer(Modifier.height(10.dp))
             Text(
                 text = game.name,
                 style = MaterialTheme.typography.h4.copy(fontWeight = FontWeight.Bold),
@@ -349,7 +395,7 @@ private fun FeaturedHero(game: Game, onClick: () -> Unit) {
                 onClick = onClick,
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    backgroundColor = MaterialTheme.colors.onSurface.copy(alpha = 0.10f),
+                    backgroundColor = MaterialTheme.colors.onSurface.copy(alpha = 0.12f),
                     contentColor = MaterialTheme.colors.onSurface
                 ),
                 elevation = ButtonDefaults.elevation(
@@ -357,18 +403,42 @@ private fun FeaturedHero(game: Game, onClick: () -> Unit) {
                     pressedElevation = 2.dp
                 )
             ) {
+
+                Spacer(Modifier.size(6.dp))
                 Text("View Game")
-
-
             }
-
         }
-
-
-
     }
-
 }
+
+@Composable
+private fun RoundIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    tint: Color,
+    collapse: Float,
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            // The pill behind each icon fades in with collapse too, so over the
+            // hero it's an almost-invisible glass chip and only firms up once the
+            // bar has gone solid.
+            .background(tint.copy(alpha = lerp(0.14f, 0.10f, collapse)))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint
+        )
+    }
+}
+
+private fun lerp(start: Float, stop: Float, fraction: Float) = start + (stop - start) * fraction
 
 // ---------------------------------------------------------------------------
 // Grid rows (2 cards per row)
@@ -457,7 +527,7 @@ private fun GameMeta(
     game: Game,
     textColor: Color,
     textStyle: TextStyle,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val rating = game.rating?.takeIf { it > 0.0 }
     val released = formatReleased(game.released)

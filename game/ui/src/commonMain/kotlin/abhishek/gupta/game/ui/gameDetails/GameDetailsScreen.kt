@@ -210,15 +210,22 @@ private fun DetailsTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
-                val p = progress()
+                val p = progress().coerceIn(0f, 1f)
+
+                // Clear image in the middle/lower area when expanded.
+                // Becomes fully solid only after collapsing.
                 fun a(base: Float) = base + (1f - base) * p
+
                 drawRect(
                     Brush.verticalGradient(
-                        0f to page.copy(alpha = a(0.96f)),
-                        0.55f to page.copy(alpha = a(0.70f)),
+                        0f to page.copy(alpha = a(0.98f)),
+                        0.25f to page.copy(alpha = a(0.82f)),
+                        0.55f to page.copy(alpha = a(0.42f)),
+                        0.78f to page.copy(alpha = a(0.12f)),
                         1f to page.copy(alpha = a(0f))
                     )
                 )
+
                 drawLine(
                     color = line.copy(alpha = 0.10f * p),
                     start = Offset(0f, size.height),
