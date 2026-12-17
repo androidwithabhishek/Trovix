@@ -3,6 +3,7 @@ package abhishek.gupta.search.ui
 import abhishek.gupta.common.domain.model.Game
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -24,13 +25,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
@@ -54,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.focusModifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -67,13 +67,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import kotlin.math.round
 import org.koin.compose.viewmodel.koinViewModel
 
 // MEDIUM top bar: 40dp title area + 64dp search row = 104dp expanded, 64dp collapsed.
 // TitleAreaMax controls how high the search box sits: smaller number = search box higher.
-private val TitleAreaMax = 10.dp
-private val BarHeight = 54.dp
+private val TitleAreaMax = 40.dp
+private val BarHeight = 64.dp
 private val CardShape = RoundedCornerShape(20.dp)
+
+// One pill split in two pieces:
+// Back button = left half (round on the LEFT, flat on the right).
+private val BackPillShape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
+// Search bar = right half (flat on the left, round on the RIGHT).
+private val SearchPillShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
 
 // ---------------------------------------------------------------------------
 // Entry point (same signature as before -> no change needed in SearchGraph)
@@ -184,7 +191,7 @@ fun SearchScreenContent(
 // ---------------------------------------------------------------------------
 // Medium collapsing top bar
 //   expanded : [ title ]
-//              [ back ] [ search field ]
+//              [ back | search field ]   <- one pill split in two pieces
 //   collapsed:                           (title gone, search row stays pinned)
 // It paints the page colour behind the status bar, so system icons stay readable
 // in both light and dark mode.
@@ -247,8 +254,9 @@ private fun CollapsingSearchHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
+                    .width(52.dp)
+                    .height(56.dp)
+                    .clip(BackPillShape)
                     .background(onPage.copy(alpha = 0.10f))
                     .clickable(onClick = onBackClick),
                 contentAlignment = Alignment.Center
@@ -260,17 +268,15 @@ private fun CollapsingSearchHeader(
                 )
             }
 
-            Spacer(Modifier.size(10.dp))
+            // thin gap so the two halves of the pill are visible as separate pieces
+            Spacer(Modifier.size(2.dp))
 
             SearchField(
                 query = query,
                 onQueryChange = onQueryChange,
                 modifier = Modifier.weight(1f)
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
         }
-        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -282,17 +288,12 @@ private fun SearchField(
 ) {
     val onPage = MaterialTheme.colors.onBackground
 
-    val clearButton: (@Composable () -> Unit)? = if (query.isNotEmpty()) {
-        {
-            IconButton(onClick = { onQueryChange("") }) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Clear",
-                    tint = onPage.copy(alpha = 0.7f)
-                )
-            }
-        }
-    } else null
+    // 0f = empty box (search icon), 1f = user is typing (cross icon)
+    val typing = query.isNotEmpty()
+    val t by animateFloatAsState(
+        targetValue = if (typing) 1f else 0f,
+        animationSpec = tween(180)
+    )
 
     TextField(
         value = query,
@@ -305,16 +306,36 @@ private fun SearchField(
                 fontSize = 16.sp
             )
         },
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Default.Search,
-                contentDescription = null,
-                tint = onPage.copy(alpha = 0.6f)
-            )
+        // Icon on the RIGHT: search icon turns into a cross while typing; tap the cross to clear.
+        trailingIcon = {
+            IconButton(
+                onClick = { onQueryChange("") },
+                enabled = typing
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = onPage.copy(alpha = 0.6f),
+                        modifier = Modifier.graphicsLayer {
+                            alpha = 1f - t
+                            rotationZ = -90f * t
+                        }
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = if (typing) "Clear" else null,
+                        tint = onPage.copy(alpha = 0.8f),
+                        modifier = Modifier.graphicsLayer {
+                            alpha = t
+                            rotationZ = 90f * (1f - t)
+                        }
+                    )
+                }
+            }
         },
-        trailingIcon = clearButton,
         singleLine = true,
-        shape = RoundedCornerShape(28.dp),
+        shape = SearchPillShape,
         textStyle = MaterialTheme.typography.body1.copy(fontSize = 17.sp),
         colors = TextFieldDefaults.textFieldColors(
             backgroundColor = onPage.copy(alpha = 0.08f),
@@ -328,7 +349,7 @@ private fun SearchField(
 }
 
 // ---------------------------------------------------------------------------
-// Result card, skeleton and message states
+// Result card (image + name + rating + release date + metacritic badge)
 // ---------------------------------------------------------------------------
 @Composable
 private fun ResultCard(game: Game, onClick: () -> Unit) {
@@ -351,24 +372,111 @@ private fun ResultCard(game: Game, onClick: () -> Unit) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(110.dp)
+                .height(130.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0f), Color.Black.copy(alpha = 0.80f))
+                        listOf(Color.Black.copy(alpha = 0f), Color.Black.copy(alpha = 0.85f))
                     )
                 )
         )
-        Text(
-            text = game.name,
-            style = MaterialTheme.typography.subtitle1,
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
-        )
+
+        // Metacritic score badge (only if the game has one)
+        val score = game.metacritic
+        if (score != null && score > 0) {
+            MetacriticBadge(
+                score = score,
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
+            )
+        }
+
+        val rating = game.rating?.takeIf { it > 0.0 }
+        val released = formatReleased(game.released)
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            Text(
+                text = game.name,
+                style = MaterialTheme.typography.subtitle1,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (rating != null) {
+                    Text(text = "★", color = Color(0xFFFFC107), fontSize = 12.sp)
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        text = (round(rating * 10) / 10.0).toString(),
+                        style = MaterialTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                } else {
+                    // No rating from the API (0 or missing) -> dim placeholder so every card looks the same.
+                    Text(text = "★", color = Color.White.copy(alpha = 0.35f), fontSize = 12.sp)
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        text = "Not rated",
+                        style = MaterialTheme.typography.caption,
+                        color = Color.White.copy(alpha = 0.6f)
+                    )
+                }
+                if (released != null) {
+                    Text(
+                        text = "  •  ",
+                        style = MaterialTheme.typography.caption,
+                        color = Color.White.copy(alpha = 0.7f)
+                    )
+                    Text(
+                        text = released,
+                        style = MaterialTheme.typography.caption,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }
 
+@Composable
+private fun MetacriticBadge(score: Int, modifier: Modifier = Modifier) {
+    val badge = when {
+        score >= 75 -> Color(0xFF4CAF50) // green
+        score >= 50 -> Color(0xFFFFC107) // yellow
+        else -> Color(0xFFF44336)        // red
+    }
+    Text(
+        text = score.toString(),
+        style = MaterialTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
+        color = if (score in 50..74) Color.Black else Color.White,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(badge)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    )
+}
+
+private val MonthNames = listOf(
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+)
+
+// "2023-09-14" -> "Sep 2023", "2023" -> "2023", null/invalid -> null
+private fun formatReleased(raw: String?): String? {
+    val parts = raw?.split("-") ?: return null
+    val year = parts.getOrNull(0)?.takeIf { it.length == 4 } ?: return null
+    val month = parts.getOrNull(1)?.toIntOrNull()?.let { MonthNames.getOrNull(it - 1) }
+    return if (month != null) "$month $year" else year
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton and message states
+// ---------------------------------------------------------------------------
 @Composable
 private fun SkeletonCard() {
     val pulse by rememberInfiniteTransition().animateFloat(

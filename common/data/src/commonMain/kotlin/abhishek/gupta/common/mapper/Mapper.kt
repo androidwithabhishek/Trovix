@@ -10,6 +10,9 @@ fun List<Result>.toDomainListOfGame(): List<Game> = map{
     Game(
         id = it.id,
         name = it.name,
-        imageUrl = it.background_image
+        imageUrl = it.background_image,
+        rating = it.rating,
+        released = it.released,
+        metacritic = it.metacritic
     )
 }

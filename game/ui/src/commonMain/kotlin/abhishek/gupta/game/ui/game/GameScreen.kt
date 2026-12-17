@@ -53,12 +53,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import kotlin.math.round
 import org.koin.compose.viewmodel.koinViewModel
 
 private val HeroHeight = 440.dp
@@ -313,15 +316,22 @@ private fun FeaturedHero(game: Game, onClick: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
-            Text(
-                text = "FEATURED",
-                style = MaterialTheme.typography.overline.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colors.onPrimary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colors.primary)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "FEATURED",
+                    style = MaterialTheme.typography.overline.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colors.onPrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colors.primary)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+                val score = game.metacritic
+                if (score != null && score > 0) {
+                    Spacer(Modifier.size(8.dp))
+                    MetacriticBadge(score = score)
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Text(
                 text = game.name,
@@ -329,6 +339,12 @@ private fun FeaturedHero(game: Game, onClick: () -> Unit) {
                 color = MaterialTheme.colors.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(6.dp))
+            GameMeta(
+                game = game,
+                textColor = MaterialTheme.colors.onBackground,
+                textStyle = MaterialTheme.typography.body2
             )
             Spacer(Modifier.height(14.dp))
             Button(onClick = onClick, shape = RoundedCornerShape(50)) {
@@ -378,22 +394,124 @@ private fun GameCard(game: Game, modifier: Modifier, onClick: () -> Unit) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(110.dp)
+                .height(130.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0f), Color.Black.copy(alpha = 0.80f))
+                        listOf(Color.Black.copy(alpha = 0f), Color.Black.copy(alpha = 0.85f))
                     )
                 )
         )
-        Text(
-            text = game.name,
-            style = MaterialTheme.typography.subtitle1,
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
-        )
+
+        val score = game.metacritic
+        if (score != null && score > 0) {
+            MetacriticBadge(
+                score = score,
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            Text(
+                text = game.name,
+                style = MaterialTheme.typography.subtitle1,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            GameMeta(
+                game = game,
+                textColor = Color.White,
+                textStyle = MaterialTheme.typography.caption
+            )
+        }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Shared bits: rating + release date row, Metacritic badge, date formatter
+// ---------------------------------------------------------------------------
+@Composable
+private fun GameMeta(
+    game: Game,
+    textColor: Color,
+    textStyle: TextStyle,
+    modifier: Modifier = Modifier
+) {
+    val rating = game.rating?.takeIf { it > 0.0 }
+    val released = formatReleased(game.released)
+
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (rating != null) {
+            Text(text = "★", color = Color(0xFFFFC107), fontSize = 12.sp)
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = (round(rating * 10) / 10.0).toString(),
+                style = textStyle.copy(fontWeight = FontWeight.Bold),
+                color = textColor
+            )
+        } else {
+            // No rating from the API (0 or missing) -> dim placeholder so every card looks the same.
+            Text(text = "★", color = textColor.copy(alpha = 0.35f), fontSize = 12.sp)
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = "Not rated",
+                style = textStyle,
+                color = textColor.copy(alpha = 0.6f)
+            )
+        }
+        if (released != null) {
+            Text(
+                text = "  •  ",
+                style = textStyle,
+                color = textColor.copy(alpha = 0.7f)
+            )
+        }
+        if (released != null) {
+            Text(
+                text = released,
+                style = textStyle,
+                color = textColor.copy(alpha = 0.85f),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetacriticBadge(score: Int, modifier: Modifier = Modifier) {
+    val badge = when {
+        score >= 75 -> Color(0xFF4CAF50) // green
+        score >= 50 -> Color(0xFFFFC107) // yellow
+        else -> Color(0xFFF44336)        // red
+    }
+    Text(
+        text = score.toString(),
+        style = MaterialTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
+        color = if (score in 50..74) Color.Black else Color.White,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(badge)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    )
+}
+
+private val MonthNames = listOf(
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+)
+
+// "2023-09-14" -> "Sep 2023", "2023" -> "2023", null/invalid -> null
+private fun formatReleased(raw: String?): String? {
+    val parts = raw?.split("-") ?: return null
+    val year = parts.getOrNull(0)?.takeIf { it.length == 4 } ?: return null
+    val month = parts.getOrNull(1)?.toIntOrNull()?.let { MonthNames.getOrNull(it - 1) }
+    return if (month != null) "$month $year" else year
 }
 
 // ---------------------------------------------------------------------------
