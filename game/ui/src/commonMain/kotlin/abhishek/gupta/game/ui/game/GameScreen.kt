@@ -30,12 +30,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
+import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -145,6 +147,7 @@ fun GameScreenContent(
                 contentPadding = PaddingValues(bottom = navBarBottom + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+
                 item {
                     FeaturedHero(game = featured, onClick = { onClick(featured.id) })
                 }
@@ -154,9 +157,15 @@ fun GameScreenContent(
                         text = "Popular games",
                         style = MaterialTheme.typography.h5.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colors.onBackground,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 0.dp)
                     )
                 }
+
+
+                item {
+                    Spacer(modifier = Modifier.height(5.dp))
+                }
+
 
                 items(rows) { row ->
                     GameRow(row = row, onClick = onClick)
@@ -248,12 +257,16 @@ private fun GameTopBar(
             Text(
                 text = "Trending games",
                 style = MaterialTheme.typography.caption,
-                color = MaterialTheme.colors.onBackground.copy(alpha = 0.6f)
+                color = MaterialTheme.colors.onBackground.copy(alpha = 0.9f)
             )
         }
         RoundIconButton(Icons.Default.Search, "Search", onSearchClick)
         Spacer(Modifier.size(10.dp))
-        RoundIconButton(Icons.Default.Favorite, "Favorites", onFavoriteClick)
+        RoundIconButton(
+            Icons.Default.Bookmark,
+            "Saved games",
+            onFavoriteClick
+        )
     }
 }
 
@@ -316,22 +329,7 @@ private fun FeaturedHero(game: Game, onClick: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "FEATURED",
-                    style = MaterialTheme.typography.overline.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colors.onPrimary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colors.primary)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-                val score = game.metacritic
-                if (score != null && score > 0) {
-                    Spacer(Modifier.size(8.dp))
-                    MetacriticBadge(score = score)
-                }
-            }
+
             Spacer(Modifier.height(10.dp))
             Text(
                 text = game.name,
@@ -347,11 +345,29 @@ private fun FeaturedHero(game: Game, onClick: () -> Unit) {
                 textStyle = MaterialTheme.typography.body2
             )
             Spacer(Modifier.height(14.dp))
-            Button(onClick = onClick, shape = RoundedCornerShape(50)) {
-                Text("View details")
+            Button(
+                onClick = onClick,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    backgroundColor = MaterialTheme.colors.onSurface.copy(alpha = 0.10f),
+                    contentColor = MaterialTheme.colors.onSurface
+                ),
+                elevation = ButtonDefaults.elevation(
+                    defaultElevation = 0.dp,
+                    pressedElevation = 2.dp
+                )
+            ) {
+                Text("View Game")
+
+
             }
+
         }
+
+
+
     }
+
 }
 
 // ---------------------------------------------------------------------------
@@ -519,28 +535,62 @@ private fun formatReleased(raw: String?): String? {
 // ---------------------------------------------------------------------------
 @Composable
 private fun LoadingSkeleton() {
-    val pulse by rememberInfiniteTransition().animateFloat(
+    val pulse by rememberInfiniteTransition(label = "skeleton").animateFloat(
         initialValue = 0.06f,
-        targetValue = 0.14f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse)
+        targetValue = 0.16f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeletonAlpha"
     )
+
     val block = MaterialTheme.colors.onBackground.copy(alpha = pulse)
 
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(HeroHeight).background(block))
-        Spacer(Modifier.height(24.dp))
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            repeat(2) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .aspectRatio(0.75f)
-                        .clip(CardShape)
-                        .background(block)
-                )
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Big featured-game placeholder
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(HeroHeight)
+                    .background(block)
+            )
+        }
+
+        // Popular games title placeholder
+        item {
+            Box(
+                modifier = Modifier
+                    .padding(start = 16.dp, top = 8.dp)
+                    .fillMaxWidth(0.42f)
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(block)
+            )
+        }
+
+        // Multiple game-card rows, so loading fills the screen naturally
+        items(5) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                repeat(2) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(0.75f)
+                            .clip(CardShape)
+                            .background(block)
+                    )
+                }
             }
         }
     }

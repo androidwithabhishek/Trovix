@@ -55,6 +55,7 @@ kotlin {
             implementation(projects.game.domain)
             implementation(projects.game.data)
             implementation(projects.common.domain)
+            implementation(compose.materialIconsExtended)
 
             implementation(libs.androidx.lifecycle.runtime.compose)
 

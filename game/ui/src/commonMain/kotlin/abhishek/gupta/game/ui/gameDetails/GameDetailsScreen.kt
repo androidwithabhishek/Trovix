@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
+import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -640,7 +641,15 @@ private fun DetailsSection(data: GameDetails) {
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = { uriHandler.openUri(data.website) },
-                shape = RoundedCornerShape(50)
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    backgroundColor = MaterialTheme.colors.onSurface.copy(alpha = 0.10f),
+                    contentColor = MaterialTheme.colors.onSurface
+                ),
+                elevation = ButtonDefaults.elevation(
+                    defaultElevation = 0.dp,
+                    pressedElevation = 2.dp
+                )
             ) {
                 Text("Visit website")
             }

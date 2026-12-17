@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -43,6 +44,7 @@ import androidx.compose.material.SnackbarResult
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.runtime.Composable
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -263,9 +266,9 @@ private fun FavoriteHeader(
                 )
             }
 
-            // small title that fades in when the big one has collapsed
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Favorites",
+                text = "Favorites22",
                 style = MaterialTheme.typography.h6.copy(fontWeight = FontWeight.Bold),
                 color = onPage,
                 maxLines = 1,
@@ -295,11 +298,16 @@ private fun FavoriteHeader(
                     .wrapContentHeight(align = Alignment.Bottom, unbounded = true)
                     .padding(start = 20.dp, end = 20.dp, bottom = 6.dp)
             ) {
+
                 Text(
                     text = "Favorites",
-                    style = MaterialTheme.typography.h4.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.h5.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 30.sp
+                    ),
                     color = onPage
                 )
+
                 if (subtitle.isNotEmpty()) {
                     Text(
                         text = subtitle,
@@ -314,25 +322,28 @@ private fun FavoriteHeader(
 
 @Composable
 private fun CountChip(count: Int) {
-    val accent = MaterialTheme.colors.primary
+    val onPage = MaterialTheme.colors.onBackground
+
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(accent.copy(alpha = 0.16f))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .background(onPage.copy(alpha = 0.08f))
+            .padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Default.Favorite,
             contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(16.dp)
+            tint = onPage.copy(alpha = 0.70f),
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(Modifier.size(6.dp))
+        Spacer(Modifier.size(7.dp))
         Text(
             text = count.toString(),
-            style = MaterialTheme.typography.body2.copy(fontWeight = FontWeight.Bold),
-            color = accent
+            style = MaterialTheme.typography.body1.copy(
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = onPage
         )
     }
 }
@@ -400,7 +411,7 @@ private fun FavoriteCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Favorite,
+                    imageVector = Icons.Default.Delete,
                     contentDescription = "Remove from favorites",
                     tint = Color.White
                 )
