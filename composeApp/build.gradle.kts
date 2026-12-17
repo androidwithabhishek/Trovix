@@ -39,6 +39,7 @@ kotlin {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
             implementation(libs.sql.delight.android)
+            implementation("androidx.core:core-splashscreen:1.2.0")
 
         }
         commonMain.dependencies {
